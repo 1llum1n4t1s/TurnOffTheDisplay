@@ -33,7 +33,7 @@ pwsh -NoProfile -File scripts/release-local.ps1               # フル (build+�
 pwsh -NoProfile -File scripts/release-local.ps1 -SkipUpload   # build+署名のみ (動作確認)
 ```
 
-前提: Sigilune を使えること（共通関数 `scripts/Sigilune.Common.ps1`。実行ファイルは `SIGILUNE_EXE` → PATH → `%USERPROFILE%\.local\Sigilune\bin\sigilune.exe`。ローカルは `sigilune setup` 済み、CI は Secrets `SIGILUNE_EMAIL` / `SIGILUNE_TOTP_URI`）/ `Directory.Build.props` の `<Version>` が目的版（`/vava` 済み）/ 環境変数 `CLOUDFLARE_API_TOKEN`（CI の Secret）、無ければ `C:\Users\IMT\dev\Secret\secrets.json` の `cloudflare.api_token`。Velopack は `--signTemplate "<sigilune> sign {{file}}"` で署名し、Sigilune が署名後に有効性・署名者・タイムスタンプを検証する。正規ルートは **`/vava` スキル**（バージョン bump → 版タグ → リリース連携）。
+前提: Sigilune を使えること（共通関数 `scripts/Sigilune.Common.ps1`。実行ファイルは `SIGILUNE_EXE` → PATH → `%USERPROFILE%\.local\Sigilune\bin\sigilune.exe`。ローカルは `sigilune setup` 済み、CI は Secrets `SIGILUNE_EMAIL` / `SIGILUNE_TOTP_URI`）/ `Directory.Build.props` の `<Version>` が目的版（`/vava` 済み）/ 環境変数 `CLOUDFLARE_API_TOKEN`（CI の Secret）、無ければ `D:\Dev\Secret\secrets.json` の `cloudflare.api_token`。Velopack は `--signTemplate "<sigilune> sign {{file}}"` で署名し、Sigilune が署名後に有効性・署名者・タイムスタンプを検証する。正規ルートは **`/vava` スキル**（バージョン bump → 版タグ → リリース連携）。
 
 ## アーキテクチャ
 
@@ -59,11 +59,11 @@ View が VM コンストラクタに **2 つの `Action`（OFF+close / close の
 
 ### 配信インフラ（2 系統・互いに独立）
 - **アプリ更新**: Velopack → R2 バケット `totd-updates`、カスタムドメイン `totd.kagayoi.com`。配信は `release-local.ps1`（R2 upload + manifest 外の旧 `*.nupkg` を自動 cleanup）。
-- 製品ページの配信は `vps-web/deploy/deploy-lp.ps1` を使う。公開ホスト・更新ファイルの既存経路を維持する。
+- 製品ページの配信は `../Web/deploy/deploy-lp.ps1` を使う。公開ホスト・更新ファイルの既存経路を維持する。
 
 ## CI（`.github/workflows/`）
 - `dotnet-build.yml`: ブランチの push / PR で、R2 転送ヘルパーの検査（`tests/R2Transfer/Run.ps1`）と Release ビルドを行う。テストプロジェクトは無く `dotnet test` は実行しない。`release.yml` の `verify` ジョブからも `workflow_call` で呼ばれる。配信はしない。
-- 製品ページの配信は `vps-web/deploy/deploy-lp.ps1` を使う。公開ホスト・更新ファイルの既存経路を維持する。
+- 製品ページの配信は `../Web/deploy/deploy-lp.ps1` を使う。公開ホスト・更新ファイルの既存経路を維持する。
 - `release.yml`: 軽量タグ `v<版>` の push で起動（ブランチでは動かない。手動起動は同じタグの再実行用）。先に `guard` ジョブ（タグであること・`v<版>` の形・軽量タグが同じ commit を指すこと・main の祖先であること・`Directory.Build.props` の版との一致）と `verify` ジョブ（上記の検証）が通った場合だけ、配信ジョブへ進む。Environment `release` の Secrets（`SIGILUNE_EMAIL` / `SIGILUNE_TOTP_URI` / `CLOUDFLARE_API_TOKEN`）を読む唯一のワークフローで、`scripts/release-local.ps1` を実行して署名・R2 配信する。終了時に `sigilune logout` する。
 
 ## 注意点
@@ -72,7 +72,7 @@ View が VM コンストラクタに **2 つの `Action`（OFF+close / close の
 
 ## ドメイン移行（2026-07 開始・期限 2027/05/31）
 
-屋号を **Kagayoi** に統一したため、配信ドメインを `nephilim.jp` から `kagayoi.com` へ移行した。方針の全体像はユーザーグローバルの `AGENTS.md` §屋号とドメイン を参照する。
+屋号を **Kagayoi** に統一したため、配信ドメインを `nephilim.jp` から `kagayoi.com` へ移行した。
 
 - **旧ドメイン `nephilim.jp` は 2026-12-06 に Cloudflare から削除済み**。旧ホストの配信（更新・ダウンロード・301）は終了した。
 - 旧ホストの Worker route / custom domain も、ゾーンごと無くなっている。旧ホストへ更新確認する出荷済みバイナリは、更新できない。

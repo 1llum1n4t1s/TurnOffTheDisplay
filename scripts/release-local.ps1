@@ -199,7 +199,7 @@ foreach ($runtime in $Runtimes) {
             --packDir $publishDir `
             --outputDir $ArtifactsDir `
             --channel $config.Channel `
-            --shortcuts 'Desktop,StartMenuRoot' `
+            --shortcuts 'StartMenuRoot,Desktop' `
             --signTemplate $SignTemplate
     }
 }
