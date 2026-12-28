@@ -32,7 +32,7 @@
 
 ## 📧 連絡先
 
-- メール: 1llum1n4t1@duck.com
+- メール: contact@kagayoi.com
 - GitHub Issues: https://github.com/1llum1n4t1s/TurnOffTheDisplay/issues
 
 ## 📖 使い方
