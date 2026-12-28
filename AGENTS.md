@@ -26,14 +26,7 @@ export PATH="/c/Program Files (x86)/Microsoft Visual Studio/Installer:$PATH"
 
 ## リリース
 
-リリースは GitHub Actions の `.github/workflows/release.yml`（main の commit に付けた軽量タグ `v<版>` の push で起動、再実行だけ手動起動・Environment `release`）で行う。署名は [Sigilune](https://github.com/1llum1n4t1s/Sigilune)（Certum SimplySign のクラウド鍵を signtool `/dlib` で使う CLI。SimplySign Desktop・手入力コード不要）で、ワークフローは `scripts/release-local.ps1` を実行するためローカル実行と同じ手順になる。/vava で版を上げて main を push し、その commit に軽量タグ `v<版>` を付けて push すると起動する（同じタグの再実行は `gh workflow run release.yml --ref v<版>`。GitHub Release は作らない）。完了は `vigilia watch HEAD` で確認する（REST枠を使わずGraphQLで取得し、同じ対象は全セッションでキャッシュ共有されるため複数セッションが同時に見てよい。`-f skip_upload=true` は配信せず署名済み成果物だけを Actions に残す）。ローカル実行は検証・再開に使う。
-
-```bash
-pwsh -NoProfile -File scripts/release-local.ps1               # フル (build+署名+R2 upload+旧 nupkg cleanup)
-pwsh -NoProfile -File scripts/release-local.ps1 -SkipUpload   # build+署名のみ (動作確認)
-```
-
-前提: Sigilune を使えること（共通関数 `scripts/Sigilune.Common.ps1`。実行ファイルは `SIGILUNE_EXE` → PATH → `%USERPROFILE%\.local\Sigilune\bin\sigilune.exe`。ローカルは `sigilune setup` 済み、CI は Secrets `SIGILUNE_EMAIL` / `SIGILUNE_TOTP_URI`）/ `Directory.Build.props` の `<Version>` が目的版（`/vava` 済み）/ 環境変数 `CLOUDFLARE_API_TOKEN`（CI の Secret）、無ければ `D:\Dev\Secret\secrets.json` の `cloudflare.api_token`。Velopack は `--signTemplate "<sigilune> sign {{file}}"` で署名し、Sigilune が署名後に有効性・署名者・タイムスタンプを検証する。正規ルートは **`/vava` スキル**（バージョン bump → 版タグ → リリース連携）。
+正規の入口は `/vava` スキルで、main の軽量タグ `v<版>` の push で `.github/workflows/release.yml` が署名・R2 配信する。リリース・署名・ローカル実行を扱う前に [docs/agents/release-process.md](docs/agents/release-process.md) を読む。
 
 ## アーキテクチャ
 
@@ -57,33 +50,14 @@ View が VM コンストラクタに **2 つの `Action`（OFF+close / close の
 ### Native AOT 制約
 `PublishAot=true`。リフレクション依存・動的コード生成・未注釈のトリミング非互換コードは入れない（AOT/トリムを壊すため）。サイズ削減 feature switch は csproj に集約（`UseSystemResourceKeys` / `EventSourceSupport=false` / `HttpActivityPropagationSupport=false`、Release のみ `DebuggerSupport=false`）。`InvariantGlobalization` は **意図的に未設定**（Windows AOT では ICU 非同梱で削減僅少な一方、Velopack 更新処理のカルチャ安全性に影響し得るため）。トリマー root 記述子は**置かない** — XAML は `AvaloniaUseCompiledBindingsByDefault` と明示 `AvaloniaResource` で解決しており、自アセンブリを `preserve="all"` で丸ごと残すとサイズ削減方針に逆行するため。
 
-### 配信インフラ（2 系統・互いに独立）
-- **アプリ更新**: Velopack → R2 バケット `totd-updates`、カスタムドメイン `totd.kagayoi.com`。配信は `release-local.ps1`（R2 upload + manifest 外の旧 `*.nupkg` を自動 cleanup）。
-- 製品ページの配信は `../Web/deploy/deploy-lp.ps1` を使う。公開ホスト・更新ファイルの既存経路を維持する。
+## 配信と CI
 
-## CI（`.github/workflows/`）
-- `dotnet-build.yml`: ブランチの push / PR で、R2 転送ヘルパーの検査（`tests/R2Transfer/Run.ps1`）と Release ビルドを行う。テストプロジェクトは無く `dotnet test` は実行しない。`release.yml` の `verify` ジョブからも `workflow_call` で呼ばれる。配信はしない。
-- 製品ページの配信は `../Web/deploy/deploy-lp.ps1` を使う。公開ホスト・更新ファイルの既存経路を維持する。
-- `release.yml`: 軽量タグ `v<版>` の push で起動（ブランチでは動かない。手動起動は同じタグの再実行用）。先に `guard` ジョブ（タグであること・`v<版>` の形・軽量タグが同じ commit を指すこと・main の祖先であること・`Directory.Build.props` の版との一致）と `verify` ジョブ（上記の検証）が通った場合だけ、配信ジョブへ進む。Environment `release` の Secrets（`SIGILUNE_EMAIL` / `SIGILUNE_TOTP_URI` / `CLOUDFLARE_API_TOKEN`）を読む唯一のワークフローで、`scripts/release-local.ps1` を実行して署名・R2 配信する。終了時に `sigilune logout` する。
+- アプリ更新は Velopack → R2 バケット `totd-updates`、カスタムドメイン `totd.kagayoi.com`。
+- 製品ページは `../Web/deploy/deploy-lp.ps1` で配信し、公開ホストと更新ファイルの既存経路を維持する。
+- 旧ドメイン `nephilim.jp` は 2026-12-06 に Cloudflare から削除済みで、そこへ更新確認する出荷済みバイナリは更新できない。
+- `dotnet-build.yml` はブランチの push / PR と `release.yml` の `verify` で、R2 転送ヘルパーの検査（`tests/R2Transfer/Run.ps1`）と Release ビルドを行う。配信はしない。
+- `dependabot-auto-merge.yml` は `dotnet-build.yml` をパスと名前「.NET ビルド」で参照し、マージ後に起動する。改名や `workflow_dispatch` の削除をするときは、こちらも合わせる。
 
 ## 注意点
-- 日本語コメント/文字列を含む PowerShell スクリプトは **UTF-8 BOM 付き**で保存する（PSScriptAnalyzer `PSUseBOMForUnicodeEncodedFile`。BOM 無しだと Windows PowerShell 5.1 が Shift-JIS と誤認して文字化けする）。
-- `vpk`（Velopack CLI）はリリース時に NuGet の最新安定版へ解決する（ハードコード固定はしない）。R2 配布は同梱 `scripts/R2Distribution.Common.ps1`（PowerShell 7.2 以上 / .NET）を使用し、Node.js・pnpm・Wrangler は不要。
 
-## ドメイン移行（2026-07 開始・期限 2027/05/31）
-
-屋号を **Kagayoi** に統一したため、配信ドメインを `nephilim.jp` から `kagayoi.com` へ移行した。
-
-- **旧ドメイン `nephilim.jp` は 2026-12-06 に Cloudflare から削除済み**。旧ホストの配信（更新・ダウンロード・301）は終了した。
-- 旧ホストの Worker route / custom domain も、ゾーンごと無くなっている。旧ホストへ更新確認する出荷済みバイナリは、更新できない。
-- 現行の配信は `totd.kagayoi.com`（R2 `totd-updates`）。
-
-### ローカルリリースの実行
-
-通常は上記の `release.yml` を使う。ローカルで実行する場合は、リポジトリルートで Sigilune のクラウドログインを事前確認し、成功した場合だけ実行する（`release-local.ps1` もビルド前に同じ確認を行う）。失敗時は `sigilune status` で登録を確認するよう案内し、ログインを自動再試行せず、署名を省略して続行しない。
-
-```powershell
-$sigilune = if ($env:SIGILUNE_EXE) { $env:SIGILUNE_EXE } else { Join-Path $env:USERPROFILE '.local\Sigilune\bin\sigilune.exe' }
-& $sigilune login
-if ($LASTEXITCODE -eq 0) { pwsh -NoProfile -File scripts/release-local.ps1 } else { throw 'Sigilune でクラウドにログインできなかったよ。sigilune status で登録を確認してから /vava を再実行してね' }
-```
+- 日本語を含む PowerShell スクリプトは UTF-8 BOM 付きで保存する（BOM が無いと Windows PowerShell 5.1 が Shift-JIS と誤認して文字化けする）。
